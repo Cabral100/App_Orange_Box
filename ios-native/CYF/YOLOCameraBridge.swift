@@ -9,7 +9,15 @@ final class CameraEngine: ObservableObject {
     @Published var inferenceMS = 0.0
     @Published var modelReady = false
     @Published var errorMessage: String?
+    /// Incrementado quando a política de captura automática decide fotografar.
+    @Published private(set) var autoCaptureRequest = 0
     weak var view: YOLOView?
+
+    // Começa desarmado: só arma após ver confiança baixa por um tempo contínuo,
+    // para não disparar ao reabrir a câmera já apontada para a laranja.
+    private var autoCaptureArmed = false
+    private var lowConfidenceSince: Date?
+    private var autoCaptureBlockedUntil = Date.distantPast
 
     func attach(_ view: YOLOView) {
         self.view = view
@@ -33,6 +41,29 @@ final class CameraEngine: ObservableObject {
         detections = result.boxes.map(Self.detection).sorted { $0.confidence > $1.confidence }
         confidence = detections.first?.confidence ?? 0
         inferenceMS = result.inferenceMs > 0 ? result.inferenceMs : result.speed
+        evaluateAutoCapture(now: Date())
+    }
+
+    /// Chamado ao terminar qualquer captura: desarma e impõe a pausa mínima.
+    func captureFinished() {
+        autoCaptureArmed = false
+        lowConfidenceSince = nil
+        autoCaptureBlockedUntil = Date().addingTimeInterval(DetectionPolicy.automaticCaptureCooldown)
+    }
+
+    private func evaluateAutoCapture(now: Date) {
+        // Rearme exige confiança baixa contínua; um frame isolado sem detecção não basta.
+        if confidence < DetectionPolicy.automaticCaptureRearmConfidence {
+            let since = lowConfidenceSince ?? now
+            lowConfidenceSince = since
+            if now.timeIntervalSince(since) >= DetectionPolicy.automaticCaptureRearmDelay { autoCaptureArmed = true }
+        } else {
+            lowConfidenceSince = nil
+        }
+        if autoCaptureArmed, confidence >= DetectionPolicy.automaticCaptureConfidence, now >= autoCaptureBlockedUntil {
+            autoCaptureArmed = false
+            autoCaptureRequest += 1
+        }
     }
 
     func setTorch(_ enabled: Bool) { _ = view?.setTorchMode(enabled) }

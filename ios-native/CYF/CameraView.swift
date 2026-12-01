@@ -12,7 +12,6 @@ struct CameraScreen: View {
     @State private var success = false
     @State private var pickerItem: PhotosPickerItem?
     @State private var alertMessage: String?
-    @State private var autoCaptureArmed = true
 
     private var percent: Int { Int((engine.confidence * 100).rounded()) }
     private var manualCaptureReady: Bool { engine.confidence >= DetectionPolicy.manualCaptureConfidence }
@@ -33,12 +32,8 @@ struct CameraScreen: View {
         }
         .task { location.start() }
         .onChange(of: torch) { _, enabled in engine.setTorch(enabled) }
-        .onChange(of: engine.confidence) { _, confidence in
-            if confidence < DetectionPolicy.automaticCaptureRearmConfidence { autoCaptureArmed = true }
-            if confidence >= DetectionPolicy.automaticCaptureConfidence, autoCaptureArmed, !working {
-                autoCaptureArmed = false
-                Task { await capture() }
-            }
+        .onChange(of: engine.autoCaptureRequest) { _, _ in
+            if !working { Task { await capture() } }
         }
         .onChange(of: pickerItem) { _, item in if let item { Task { await importPhoto(item) } } }
         .sheet(isPresented: $help) { CameraHelpView() }
@@ -99,9 +94,8 @@ struct CameraScreen: View {
     }
 
     private func capture() async {
-        working = true; defer { working = false }
+        working = true; defer { working = false; engine.captureFinished() }
         guard engine.confidence >= DetectionPolicy.manualCaptureConfidence else {
-            autoCaptureArmed = true
             alertMessage = "Aproxime-se até a confiança atingir 85%."
             return
         }

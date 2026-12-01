@@ -5,6 +5,10 @@ enum DetectionPolicy {
     static let manualCaptureConfidence = 0.85
     static let automaticCaptureConfidence = 0.90
     static let automaticCaptureRearmConfidence = 0.78
+    /// Tempo contínuo abaixo do limiar de rearme antes de liberar outro disparo automático.
+    static let automaticCaptureRearmDelay: TimeInterval = 1.0
+    /// Pausa mínima após qualquer captura (manual ou automática, com sucesso ou não).
+    static let automaticCaptureCooldown: TimeInterval = 3.0
 }
 
 enum UserRole: String, Codable, CaseIterable, Identifiable {
